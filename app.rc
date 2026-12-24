@@ -1,0 +1,35 @@
+#pragma code_page(65001)
+
+// 設定應用程式 EXE 檔案圖示
+1 ICON "app_icon.ico"
+
+// 設定 Windows 檔案詳細資料 / 版權資訊 (VERSIONINFO)
+1 VERSIONINFO
+FILEVERSION    0,0,2,0
+PRODUCTVERSION 0,0,2,0
+FILEFLAGSMASK  0x3fL
+FILEFLAGS      0x0L
+FILEOS         0x40004L
+FILETYPE       0x1L
+FILESUBTYPE    0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040404b0"  // 繁體中文 (台灣), Unicode
+        BEGIN
+            VALUE "CompanyName",      "林明緯 (Lin Ming-Wei)"
+            VALUE "FileDescription",  "MemScope Pro — 記憶體資訊與檢測工具"
+            VALUE "FileVersion",      "0.0.2.0"
+            VALUE "InternalName",     "MemScope Pro"
+            VALUE "LegalCopyright",   "Copyright © 2026 林明緯. All Rights Reserved."
+            VALUE "OriginalFilename", "memscope_pro.exe"
+            VALUE "ProductName",      "MemScope Pro"
+            VALUE "ProductVersion",   "0.0.2.0"
+            VALUE "Comments",         "新北市立正德國民中學 林明緯 程式設計"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0404, 1200
+    END
+END
