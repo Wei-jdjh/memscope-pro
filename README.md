@@ -6,7 +6,7 @@
 
 目前最新版本：`v0.0.2`
 
-一般 Windows 使用者免安裝環境，請前往 [Releases 頁面](https://github.com/Wei-jdjh/memscope-pro/releases/latest) 下載最新的 `memscope-pro.exe`，雙擊即可直接執行。
+一般 Windows 使用者免安裝環境，請前往 [Releases 頁面](https://github.com/Wei-jdjh/memscope-pro/releases/latest) 下載最新的 `memscope_pro.exe`，雙擊即可直接執行。
 
 *(首次開啟若出現 Windows SmartScreen 警告，請點選「其他資訊」→「仍要執行」。)*
 
