@@ -22,3 +22,19 @@
    ```bash
    git clone https://github.com/Wei-jdjh/memscope-pro.git
    cd memscope-pro
+   ```
+
+2. 開發模式執行：
+   ```bash
+   cargo run
+   ```
+
+3. 編譯最佳化執行檔（Release）：
+   ```bash
+   cargo build --release
+   ```
+   編譯完成的 `.exe` 執行檔位於 `target/release/memscope_pro.exe`。
+
+## 授權條款 (License)
+
+本專案採用 [MIT License](LICENSE) 授權。
