@@ -1,5 +1,9 @@
 # memscope-pro
 
+<p align="center">
+  <img src="MemScope Pro.png" width="128" alt="Wei的網路小工具圖示">
+</p>
+
 記憶體資訊檢測工具（Memory information & diagnostic tool）。
 
 ## 下載與使用 (Download)
