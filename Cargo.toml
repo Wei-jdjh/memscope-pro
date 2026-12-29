@@ -1,7 +1,11 @@
 [package]
 name = "memscope_pro"
-version = "0.0.2"
+version = "0.0.3"
 edition = "2021"
+authors = ["林明緯 <Wei-jdjh>"]
+description = "MemScope Pro — Windows 記憶體資訊監控與檢測工具"
+license = "MIT"
+repository = "https://github.com/Wei-jdjh/memscope-pro"
 
 [dependencies]
 eframe = "0.28"
@@ -13,3 +17,9 @@ serde = { version = "1.0", features = ["derive"] }
 
 [build-dependencies]
 winres = "0.1"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

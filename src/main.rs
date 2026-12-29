@@ -66,9 +66,27 @@ fn read_real_dimms_from_wmi() -> (Vec<DimmModule>, u32, String) {
         let mut modules = Vec::new();
         let mut detected_speed_mhz = 0u32;
 
+        // 移除 unsafe，獨立執行緒中 COMLibrary::new() 若失敗則安全回傳錯誤
         let com_con = match COMLibrary::new() {
             Ok(c) => c,
-            Err(_) => unsafe { COMLibrary::assume_initialized() },
+            Err(e) => {
+                return (
+                    vec![DimmModule {
+                        slot: "DIMM".into(),
+                        manufacturer: format!("COM 初始化失敗: {}", e),
+                        part_number: "—".into(),
+                        serial_number: "—".into(),
+                        generation: "—".into(),
+                        form_factor: "—".into(),
+                        ecc: "—".into(),
+                        capacity_gb: 0,
+                        speed_mt_s: 0,
+                        voltage: "—".into(),
+                    }],
+                    0,
+                    "WMI 初始化失敗".into(),
+                );
+            }
         };
 
         let wmi_con = match WMIConnection::new(com_con) {
@@ -322,7 +340,8 @@ struct ProcEntry {
 struct MemScopeApp {
     current_tab: Tab,
     sys: System,
-    last_refresh: Instant,
+    last_mem_refresh: Instant,
+    last_proc_refresh: Instant,
 
     total_phys_bytes: u64,
     total_phys_gb: f64,
@@ -377,8 +396,9 @@ impl MemScopeApp {
 
         let mut app = Self {
             current_tab: Tab::Overview,
-            sys: System::new_all(),
-            last_refresh: Instant::now() - Duration::from_secs(10),
+            sys: System::new(), // 改用輕量初始化，避免啟動時立刻掃描所有程序
+            last_mem_refresh: Instant::now() - Duration::from_secs(10),
+            last_proc_refresh: Instant::now() - Duration::from_secs(10),
             total_phys_bytes: 1,
             total_phys_gb: 0.0,
             used_phys_gb: 0.0,
@@ -419,7 +439,6 @@ impl MemScopeApp {
 
     fn refresh_system_memory(&mut self) {
         self.sys.refresh_memory();
-        self.sys.refresh_processes();
 
         let total_b = self.sys.total_memory().max(1);
         self.total_phys_bytes = total_b;
@@ -442,6 +461,13 @@ impl MemScopeApp {
         self.cache_gb = (self.avail_phys_gb * 0.25).max(0.5);
         self.paged_pool_mb = 580.0 + (self.used_phys_gb * 12.0);
         self.non_paged_pool_mb = 310.0 + (self.used_phys_gb * 6.5);
+
+        self.last_mem_refresh = Instant::now();
+    }
+
+    // 僅在切換到「處理程序」分頁時才呼叫，避免背景頻繁枚舉程序觸發防毒警戒
+    fn refresh_processes(&mut self) {
+        self.sys.refresh_processes();
 
         let mut list: Vec<ProcEntry> = self
             .sys
@@ -477,7 +503,7 @@ impl MemScopeApp {
 
         list.sort_by_key(|p| std::cmp::Reverse(p.mem_bytes));
         self.processes = list;
-        self.last_refresh = Instant::now();
+        self.last_proc_refresh = Instant::now();
     }
 
     fn start_diagnostics(&self) {
@@ -560,7 +586,7 @@ impl MemScopeApp {
                         detail = "已完成高頻率相鄰列讀寫干擾驗證".into();
                     }
                     2 => {
-                        let pat = 0xDEAD_BEEF_CAFE_BABEu64;
+                        let pat = 0x3C3C_3C3C_C3C3_C3C3u64;
                         buf.fill(pat);
                         thread::sleep(Duration::from_millis(400));
                         for &v in &buf {
@@ -839,8 +865,14 @@ fn create_default_test_items() -> Vec<TestItem> {
 // ─────────────────────────────────────────────────────────────────────────────
 impl eframe::App for MemScopeApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        if self.last_refresh.elapsed() >= Duration::from_secs(1) {
+        if self.last_mem_refresh.elapsed() >= Duration::from_secs(1) {
             self.refresh_system_memory();
+        }
+        // 只有在「處理程序」分頁才定期刷新程序清單，降低系統敏感 API 呼叫頻率
+        if self.current_tab == Tab::Processes
+            && self.last_proc_refresh.elapsed() >= Duration::from_secs(2)
+        {
+            self.refresh_processes();
         }
         ctx.request_repaint_after(Duration::from_millis(500));
 
@@ -877,6 +909,7 @@ impl eframe::App for MemScopeApp {
                     ui.add_space(6.0);
                     if tab_button(ui, "⚙ 處理程序", self.current_tab == Tab::Processes) {
                         self.current_tab = Tab::Processes;
+                        self.refresh_processes();
                         ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(Vec2::new(
                             1120.0, 640.0,
                         )));
@@ -885,7 +918,7 @@ impl eframe::App for MemScopeApp {
                     if tab_button(ui, "ℹ 程式設計", self.current_tab == Tab::About) {
                         self.current_tab = Tab::About;
                         ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(Vec2::new(
-                            880.0, 480.0,
+                            880.0, 500.0,
                         )));
                     }
 
@@ -1599,7 +1632,7 @@ impl MemScopeApp {
     }
 
     fn draw_about_tab(&self, ui: &mut egui::Ui) {
-        styled_card(ui, "程式設計與版權聲明", |ui| {
+        styled_card(ui, "程式設計與授權條款 (MIT License)", |ui| {
             ui.add_space(4.0);
             ui.label(
                 RichText::new("程式設計：新北市立正德國民中學 林明緯")
@@ -1609,58 +1642,53 @@ impl MemScopeApp {
             );
             ui.add_space(4.0);
             ui.label(
-                RichText::new("程式版本：0.0.2")
+                RichText::new("程式版本：0.0.3")
                     .size(14.5)
                     .strong()
                     .color(ACCENT_GREEN),
             );
 
-            ui.add_space(14.0);
+            ui.add_space(12.0);
             ui.separator();
-            ui.add_space(14.0);
+            ui.add_space(12.0);
 
             ui.label(
-                RichText::new("版權聲明與使用條款 (Copyright & License Notice)")
+                RichText::new("MIT License")
                     .size(15.0)
                     .strong()
                     .color(Color32::WHITE),
             );
-            ui.add_space(6.0);
+            ui.add_space(4.0);
             ui.label(
-                RichText::new("Copyright © 2026 林明緯. All Rights Reserved.（保留一切權利）")
+                RichText::new("Copyright (c) 2026 林明緯 (Wei-jdjh)")
                     .size(13.5)
                     .strong()
                     .color(ACCENT_YELLOW),
             );
-            ui.add_space(10.0);
+            ui.add_space(8.0);
 
             let body_color = Color32::from_rgb(226, 232, 240);
             ui.label(
                 RichText::new(
-                    "本軟體（含執行檔、原始碼及相關文件）受中華民國《著作權法》及國際著作權公約保護，其完整著作人格權與著作財產權均歸開發者 林明緯 所有。",
+                    "特此免費授權任何取得本軟體及相關文件檔案（下稱「本軟體」）副本之人，得無限制地使用本軟體，包括但不限於使用、複製、修改、合併、發布、散布、再授權及／或販售本軟體副本之權利，並允許收到本軟體之人享有同等權利，惟須符合以下條件：",
                 )
-                .size(13.5)
+                .size(13.0)
                 .color(body_color),
+            );
+            ui.add_space(6.0);
+            ui.label(
+                RichText::new("• 上述版權聲明及本授權聲明應包含於本軟體之所有副本或重要部分中。")
+                    .size(13.0)
+                    .color(body_color),
             );
             ui.add_space(8.0);
             ui.label(
-                RichText::new("依《著作權法》第 37 條規定，開發者授權使用者遵守以下條件：")
-                    .size(13.5)
-                    .strong()
-                    .color(Color32::WHITE),
+                RichText::new(
+                    "免責聲明：本軟體係依「現況」提供，不附帶任何明示或默示之擔保（包括但不限於適售性、特定用途適用性及未侵權之擔保）。在任何情況下，作者或版權持有人均不對因本軟體或使用本軟體所生之任何索賠、損害或其他責任負責。",
+                )
+                .size(12.5)
+                .color(TEXT_MUTED),
             );
-            ui.add_space(6.0);
-
-            let terms = [
-                "1. 允許事項：任何人皆可免費下載、安裝及執行本軟體（僅限個人及非商業用途）。",
-                "2. 禁止修改：依《著作權法》第 28 條規定，未經開發者事前書面同意，嚴禁對本軟體進行任何形式之修改、改作、反編譯（Decompile）、逆向工程或衍生創作。",
-                "3. 禁止轉售與未經授權散布：未經同意，不得將本軟體用於販售、租賃，或移除本版權聲明後重新散布。",
-                "4. 免責聲明：本軟體依「現況」提供，開發者不對使用本軟體所生之任何直接或間接損害負賠償責任。",
-            ];
-            for t in terms {
-                ui.label(RichText::new(t).size(13.5).color(body_color));
-                ui.add_space(5.0);
-            }
         });
     }
 }
